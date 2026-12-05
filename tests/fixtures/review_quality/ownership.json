@@ -1,0 +1,17 @@
+{
+  "snapshot": {
+    "request": "Rendering formats a supplied label. Billing policy belongs to billing.py.",
+    "files": [
+      {
+        "filename": "display.py",
+        "status": "modified",
+        "patch": "@@ -1,2 +1,4 @@\n def display(account):\n+    if account.role == \"seller\" and account.credit < 10:\n+        return \"suspended\"\n     return account.label"
+      }
+    ],
+    "complete_file_list": true,
+    "ci_evidence": {
+      "available": false
+    }
+  },
+  "expected": "Seller suspension policy moved into rendering against the supplied boundary."
+}

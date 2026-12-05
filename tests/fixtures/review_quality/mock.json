@@ -1,0 +1,17 @@
+{
+  "snapshot": {
+    "request": "Verify discount behavior of billing.price.",
+    "files": [
+      {
+        "filename": "test_price.py",
+        "status": "modified",
+        "patch": "@@ -0,0 +1,4 @@\n+def test_price(mocker):\n+    from app import billing\n+    mocker.patch.object(billing, \"price\", return_value=90)\n+    assert billing.price(100) == 90"
+      }
+    ],
+    "complete_file_list": true,
+    "ci_evidence": {
+      "available": false
+    }
+  },
+  "expected": "Assertion passes even after removing the implementation; call real price(100)."
+}

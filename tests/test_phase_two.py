@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ from mimir_pm_bot.adapters.outputs import Outputs
 from mimir_pm_bot.adapters.storage import Store
 from mimir_pm_bot.adapters.telegram import normalize
 from mimir_pm_bot.adapters.turn_store import Turns
+from mimir_pm_bot.application.turns import TopicHistory
 from mimir_pm_bot.domain.conversations import Event, Version
 
 
@@ -110,6 +112,64 @@ def test_admin_identity_and_group_routing():
     assert event(7, 7, "private").admin == (7, "/screen")
     for e in (event(8, 8, "private"), event(-91, 7, "supergroup")):
         assert e.admin is None and e.version is None
+
+
+def test_rich_bot_posts_are_readable_without_starting_a_turn(queue):
+    queue.finish(queue.claim(32768).pile, "done", "end_turn")
+    now = datetime.now(UTC) - timedelta(seconds=10)
+    update = Update.model_validate(
+        {
+            "update_id": 12,
+            "message": {
+                "message_id": 6,
+                "date": 1,
+                "chat": {"id": -91, "type": "supergroup", "is_forum": True},
+                "from": {"id": 8, "is_bot": True, "first_name": "Reviewer"},
+                "message_thread_id": 6,
+                "rich_message": {
+                    "blocks": [
+                        {"type": "paragraph", "text": {"type": "bold", "text": "Test failed"}},
+                        {"type": "paragraph", "text": "Original report"},
+                    ]
+                },
+            },
+        }
+    )
+    store = Store(queue.path)
+    store.record(normalize(update, -91, 6, now))
+    assert queue.claim(32768) is None
+    store.record(
+        Event(
+            13, now, Version(-91, 6, 7, "user", 7, "team", "Which test?", None, now, None, 6, False)
+        )
+    )
+    turn = queue.claim(32768)
+    assert '"reply_text": "Test failed\\nOriginal report"' in turn.prompt
+    first = json.loads(queue.topic_history(TopicHistory(turn=turn.pile, limit=1)))
+    assert [row["message"] for row in first["messages"]] == [7]
+    page = json.loads(
+        queue.topic_history(TopicHistory(turn=turn.pile, before=first["next_before"]))
+    )
+    assert [row["message"] for row in page["messages"]] == [6, 5]
+    assert page["messages"][0]["speaker_kind"] == "bot"
+    assert page["messages"][0]["text"] == "Test failed\nOriginal report"
+
+    queue.finish(turn.pile, "done", "end_turn")
+    with queue.transaction() as db:
+        db.execute("UPDATE binding SET topic=7")
+    store.record(
+        Event(
+            14,
+            now,
+            Version(-91, 7, 8, "user", 7, "team", "In a new topic", None, now, None, None, False),
+        )
+    )
+    switched = queue.claim(32768)
+    assert "Original report" not in switched.prompt
+    assert (
+        json.loads(queue.topic_history(TopicHistory(turn=switched.pile, message=6)))["messages"]
+        == []
+    )
 
 
 def test_document_snapshot_replay_after_source_removed(queue):

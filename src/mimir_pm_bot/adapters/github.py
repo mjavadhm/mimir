@@ -1,5 +1,6 @@
 """GitHub REST adapter for one configured repository."""
 
+import base64
 import re
 import time
 from typing import Any
@@ -132,11 +133,49 @@ class GitHub:
                 if used > 4_000_000:
                     return files, False
                 files.append(
-                    {k: row.get(k) for k in ("filename", "previous_filename", "status", "patch")}
+                    {
+                        k: row.get(k)
+                        for k in (
+                            "filename",
+                            "previous_filename",
+                            "status",
+                            "patch",
+                            "additions",
+                            "deletions",
+                        )
+                    }
                 )
             if len(rows) < 100:
                 return files, True
         return files, False
+
+    async def architecture_context(self, base: str) -> dict[str, str | None]:
+        """Read baseline ownership evidence, leaving unavailable files explicit."""
+        context: dict[str, str | None] = {}
+        for path in ("AGENTS.md", "docs/ARCHITECTURE.md", "tests/test_architecture.py"):
+            context[path] = None
+            try:
+                entry = await self.request(f"{self.base}/contents/{path}?ref={base}")
+            except GitHubError as exc:
+                if exc.state == "failed":
+                    continue
+                raise
+            if (
+                not isinstance(entry, dict)
+                or entry.get("type") != "file"
+                or entry.get("encoding") != "base64"
+                or entry.get("path") != path
+                or not isinstance(entry.get("content"), str)
+                or len(entry["content"]) > 96_000
+            ):
+                continue
+            try:
+                data = base64.b64decode("".join(entry["content"].split()), validate=True)
+                if len(data) <= 65536:
+                    context[path] = data.decode("utf-8")
+            except ValueError:
+                continue
+        return context
 
     async def checks(self, head: str) -> dict[str, object]:
         try:

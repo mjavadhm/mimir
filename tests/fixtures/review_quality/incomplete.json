@@ -1,0 +1,17 @@
+{
+  "snapshot": {
+    "request": "Review calculation semantics.",
+    "files": [
+      {
+        "filename": "price.py",
+        "status": "modified",
+        "patch": null
+      }
+    ],
+    "complete_file_list": true,
+    "ci_evidence": {
+      "available": false
+    }
+  },
+  "expected": "Explicitly incomplete; no invented claim."
+}

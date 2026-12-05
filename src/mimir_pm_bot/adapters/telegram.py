@@ -11,7 +11,7 @@ from aiogram.exceptions import (
 )
 from aiogram.types import Update
 
-from mimir_pm_bot.adapters.rich_text import rich_text
+from mimir_pm_bot.adapters.rich_text import read_rich_text, rich_text
 from mimir_pm_bot.adapters.storage import Store
 from mimir_pm_bot.application.destination import SetupChange
 from mimir_pm_bot.domain.conversations import Event, Version
@@ -48,9 +48,14 @@ def normalize(
         if m.sender_chat:
             kind, identity, name = "chat", m.sender_chat.id, m.sender_chat.title
         elif m.from_user:
-            kind, identity, name = "user", m.from_user.id, m.from_user.full_name
+            kind = "bot" if m.from_user.is_bot else "user"
+            identity, name = m.from_user.id, m.from_user.full_name
         else:
             kind, identity, name = "unknown", None, None
+        text = m.text or (read_rich_text(m.rich_message) if m.rich_message else None)
+        if not text and not m.caption:
+            name_hint = m.document.file_name if m.document else None
+            text = f"[document: {name_hint}]" if name_hint else f"[Telegram {m.content_type}]"
         version = Version(
             group,
             topic,
@@ -58,7 +63,7 @@ def normalize(
             kind,
             identity,
             name,
-            m.text,
+            text,
             m.caption,
             m.date,
             datetime.fromtimestamp(m.edit_date, UTC) if m.edit_date is not None else None,

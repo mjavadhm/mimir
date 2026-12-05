@@ -135,7 +135,8 @@ class Store:
                             v.is_edit,
                         ),
                     )
-                    enqueue(db, event.update_id, event.arrived, self.window)
+                    if v.speaker_kind != "bot":
+                        enqueue(db, event.update_id, event.arrived, self.window)
                 db.execute(
                     "UPDATE binding SET next_offset=?,last_arrival=?",
                     (event.update_id + 1, event.arrived.isoformat()),

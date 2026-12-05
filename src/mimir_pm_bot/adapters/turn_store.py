@@ -9,7 +9,7 @@ from pathlib import Path
 
 from mimir_pm_bot.adapters.memory import discard, finalize
 from mimir_pm_bot.adapters.work import finish_work
-from mimir_pm_bot.application.turns import Control, Output, Turn
+from mimir_pm_bot.application.turns import Control, Output, TopicHistory, Turn
 from mimir_pm_bot.profiles import read_prompt
 
 
@@ -53,24 +53,20 @@ class Turns:
             ).fetchone():
                 return None
             p = db.execute(
-                "SELECT id,due FROM piles WHERE state='waiting' ORDER BY id LIMIT 1"
+                "SELECT id,due,chat,topic FROM piles WHERE state='waiting' ORDER BY id LIMIT 1"
             ).fetchone()
             if not p or datetime.fromisoformat(p["due"]) > datetime.now(UTC):
                 return None
             lines = db.execute(
                 """SELECT v.update_id AS version,v.message,v.speaker_kind,
                v.speaker_id,v.speaker_name,v.text,v.caption,v.sent,v.edited,v.is_edit,v.reply_to,
-               COALESCE((SELECT substr(COALESCE(parent.text,parent.caption),1,1500)
-                 FROM versions parent JOIN inbox pi ON pi.update_id=parent.update_id
-                 WHERE parent.chat=v.chat AND parent.message=v.reply_to
-                 ORDER BY pi.arrived DESC,parent.update_id DESC LIMIT 1),
-                 (SELECT substr(o.payload,1,1500) FROM outputs o WHERE o.state='sent'
-                  AND o.pile IN (SELECT id FROM piles WHERE chat=v.chat AND topic=
-                    (SELECT topic FROM messages WHERE chat=v.chat AND message=v.message))
-                  AND o.result=CAST(v.reply_to AS TEXT) ORDER BY o.id DESC LIMIT 1)) AS reply_text
+               (SELECT substr(COALESCE(parent.text,parent.caption),1,1500)
+                 FROM topic_messages parent
+                 WHERE parent.chat=v.chat AND parent.topic=? AND parent.message=v.reply_to
+                 LIMIT 1) AS reply_text
                FROM pile_members pm JOIN versions v USING(update_id)
                JOIN inbox i USING(update_id) WHERE pile=? ORDER BY i.arrived,v.update_id""",
-                (p["id"],),
+                (p["topic"], p["id"]),
             )
             prompt = (
                 self.instructions
@@ -83,8 +79,57 @@ class Turns:
                     (p["id"],),
                 )
                 return None
+            recent = db.execute(
+                """SELECT message,speaker_name,text,caption,reply_to FROM topic_messages
+                WHERE chat=? AND topic=? AND speaker_kind='bot'
+                ORDER BY message DESC LIMIT 6""",
+                (p["chat"], p["topic"]),
+            ).fetchall()
+            if recent:
+                heading = "\nRecent bot posts in this topic (newest first):\n"
+                context = heading
+                for post in recent:
+                    item = json.dumps(dict(post), ensure_ascii=False) + "\n"
+                    if len((prompt + context + item).encode()) > cap:
+                        item = f"Message {post['message']} · read with mimir_read_topic\n"
+                    if len((prompt + context + item).encode()) <= cap:
+                        context += item
+                if context != heading:
+                    prompt += context
             db.execute("UPDATE piles SET state='active',detail=NULL WHERE id=?", (p["id"],))
             return Turn(p["id"], prompt)
+
+    def topic_history(self, request: TopicHistory) -> str:
+        """Read a page within the active turn's Telegram topic."""
+        with self.transaction() as db:
+            route = db.execute(
+                "SELECT chat,topic FROM piles WHERE id=? AND state='active'", (request.turn,)
+            ).fetchone()
+            if not route:
+                raise ValueError("Expired turn")
+            rows = db.execute(
+                """SELECT message,version,speaker_kind,speaker_id,speaker_name,text,
+                    caption,sent,edited,reply_to
+                FROM topic_messages WHERE chat=? AND topic=?
+                AND (? IS NULL OR message=?) AND (? IS NULL OR message<?)
+                ORDER BY message DESC LIMIT ?""",
+                (
+                    *route,
+                    request.message,
+                    request.message,
+                    request.before,
+                    request.before,
+                    request.limit + 1,
+                ),
+            ).fetchall()
+        page = rows[: request.limit]
+        return json.dumps(
+            {
+                "messages": [dict(row) for row in page],
+                "next_before": page[-1]["message"] if len(rows) > request.limit else None,
+            },
+            ensure_ascii=False,
+        )
 
     def finish(self, pile: int, state: str, detail: str) -> str:
         with self.transaction() as db:

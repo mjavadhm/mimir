@@ -43,6 +43,20 @@ class ACPError(RuntimeError):
     pass
 
 
+def provider_reason(detail: str) -> str:
+    for label, terms in (
+        ("quota", ("quota", "rate limit", "resource_exhausted", "429")),
+        ("authentication", ("unauth", "credential", "oauth", "sign in", "login", "401")),
+        ("permission", ("forbidden", "permission", "403")),
+        ("model unavailable", ("model not found", "unsupported model", "no model")),
+        ("transport", ("connection", "dns", "dial tcp", "timeout", "unavailable")),
+        ("internal error", ("internal",)),
+    ):
+        if any(term in detail for term in terms):
+            return label
+    return "unspecified provider error"
+
+
 class Agent:
     def __init__(self, root: Path, session: str, binary: str, keyring: bool) -> None:
         self.root, self.session = root, session
@@ -155,7 +169,13 @@ class Agent:
                         detail = str(msg["error"]).lower()
                         if "rate limit" in detail or "resource_exhausted" in detail:
                             self.rate_event = "provider reported rate limit"
-                        future.set_exception(ACPError(f"ACP error {msg['error'].get('code')}"))
+                        code = msg["error"].get("code")
+                        future.set_exception(
+                            ACPError(
+                                f"ACP {code if type(code) is int else 'unknown'}: "
+                                f"{provider_reason(detail)}"
+                            )
+                        )
                     else:
                         future.set_result(msg["result"])
         finally:
@@ -172,7 +192,10 @@ class Agent:
         self.requests[ident] = future
         try:
             await self._send({"id": ident, "method": method, "params": params})
-            return await asyncio.wait_for(future, deadline_seconds)
+            try:
+                return await asyncio.wait_for(future, deadline_seconds)
+            except ACPError as exc:
+                raise ACPError(f"{method} model={self.model}: {exc}") from exc
         finally:
             self.requests.pop(ident, None)
 

@@ -190,7 +190,12 @@ async def serve() -> None:
                     for name, (model, desc) in WORK_TOOLS.items()
                 ]
 
-                reviews = ReviewStore(turns.transaction, work_source, github.repo, reviewer_prompt)
+                pipeline = int(setting("REVIEW_PIPELINE", "1"))
+                if pipeline not in (1, 2):
+                    raise ValueError("MIMIR_REVIEW_PIPELINE must be 1 or 2")
+                reviews = ReviewStore(
+                    turns.transaction, work_source, github.repo, reviewer_prompt, pipeline
+                )
 
                 def make_reviewer(directory: Path, session_id: str) -> Agent:
                     reviewer = Agent(directory, session_id, agent.binary, agent.keyring)

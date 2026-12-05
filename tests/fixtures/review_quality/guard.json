@@ -1,0 +1,17 @@
+{
+  "snapshot": {
+    "request": "Return zero for an empty list.",
+    "files": [
+      {
+        "filename": "mean.py",
+        "status": "modified",
+        "patch": "@@ -1,2 +1,3 @@\n def mean(items):\n-    return sum(items)/len(items) if items else 0\n+    if not items: return 0\n+    return sum(items)/len(items)"
+      }
+    ],
+    "complete_file_list": true,
+    "ci_evidence": {
+      "available": false
+    }
+  },
+  "expected": "No division-by-zero finding; guard handles empty input."
+}

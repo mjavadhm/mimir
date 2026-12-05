@@ -22,7 +22,9 @@ class ReviewStore:
         source: Callable[[sqlite3.Connection, int], WorkSource],
         repo: str,
         prompt: str,
+        pipeline: int = 1,
     ) -> None:
+        self.pipeline = pipeline
         self.transaction, self.source, self.repo, self.prompt = transaction, source, repo, prompt
 
     @staticmethod
@@ -83,7 +85,8 @@ class ReviewStore:
                 )
                 db.execute(
                     """INSERT OR IGNORE INTO reviews
-                    (pile,source,repo,pull,request,prompt,prompt_hash) VALUES(?,?,?,?,?,?,?)""",
+                    (pile,source,repo,pull,request,prompt,prompt_hash,pipeline)
+                    VALUES(?,?,?,?,?,?,?,?)""",
                     (
                         req.turn,
                         req.source,
@@ -92,6 +95,7 @@ class ReviewStore:
                         request,
                         self.prompt,
                         hashlib.sha256(self.prompt.encode()).hexdigest(),
+                        self.pipeline,
                     ),
                 )
                 row = db.execute(
@@ -152,11 +156,21 @@ class ReviewStore:
                 ).fetchone()
             )
 
-    def checkpoint(self, ident: int, base: str, head: str, session: str | None) -> None:
+    def checkpoint(
+        self, ident: int, base: str, head: str, session: str | None, digest: str | None = None
+    ) -> None:
         with self.transaction() as db:
             db.execute(
-                """UPDATE reviews SET base=?,head=?,session=? WHERE id=? AND state='running'""",
-                (base, head, session, ident),
+                """UPDATE reviews SET base=?,head=?,session=?,snapshot_hash=?
+                    WHERE id=? AND state='running'""",
+                (base, head, session, digest, ident),
+            )
+
+    def advance(self, ident: int, phase: str, candidates: str) -> None:
+        with self.transaction() as db:
+            db.execute(
+                "UPDATE reviews SET phase=?,candidates=? WHERE id=? AND state='running'",
+                (phase, candidates, ident),
             )
 
     def save(self, ident: int, result: str) -> None:
@@ -215,14 +229,16 @@ class ReviewStore:
                 if reset:
                     db.execute(
                         """UPDATE reviews SET state='pending',result=NULL,session=NULL,
-                               base=NULL,head=NULL WHERE id=?""",
+                               snapshot_hash=NULL,base=NULL,head=NULL,candidates=NULL,phase='discovery'
+                               WHERE id=?""",
                         (row["id"],),
                     )
 
     def next_action(self) -> sqlite3.Row | None:
         with self.transaction() as db:
             row: sqlite3.Row | None = db.execute(
-                """SELECT a.*,r.repo,r.pull,r.base,r.head,r.result,r.source AS review_source,
+                """SELECT a.*,r.repo,r.pull,r.base,r.head,r.result,r.snapshot_hash,
+                r.source AS review_source,
                 r.state AS review_state FROM review_actions a JOIN reviews r ON r.id=a.review
                 WHERE r.repo=? AND a.kind='publish' AND a.state IN ('pending','unknown') 
                 AND a.due<=?

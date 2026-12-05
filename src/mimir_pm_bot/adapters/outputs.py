@@ -18,11 +18,21 @@ from aiogram.types import FSInputFile, ReactionTypeEmoji, ReplyParameters
 
 from mimir_pm_bot.adapters.rich_text import rich_text
 from mimir_pm_bot.adapters.turn_store import Turns
-from mimir_pm_bot.application.turns import Output
+from mimir_pm_bot.application.turns import Output, TopicHistory
 
 
 def schemas() -> list[dict[str, Any]]:
-    result = []
+    result = [
+        {
+            "name": "mimir_read_topic",
+            "description": (
+                "Read stored messages from the active Telegram topic, including delivered "
+                "Mimir reviews. Use message for an exact Telegram message ID, or use "
+                "before with the returned next_before to page backwards."
+            ),
+            "inputSchema": TopicHistory.model_json_schema(),
+        }
+    ]
     for kind, extra in {
         "send": ["text"],
         "reply": ["text", "version"],
@@ -84,6 +94,11 @@ class Outputs:
         self.rate_until: float = 0
 
     async def invoke(self, name: str, args: dict[str, Any]) -> str:
+        if name == "mimir_read_topic":
+            request = TopicHistory.model_validate(args)
+            if request.turn != self.turn:
+                raise ValueError("Expired turn")
+            return await asyncio.to_thread(self.store.topic_history, request)
         kind = name.removeprefix("mimir_")
         pile = args.get("turn")
         key = args.get("call_key")

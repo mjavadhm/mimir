@@ -108,6 +108,10 @@ Rules for these tools:
   nothing is hardcoded.
 - A message during an active turn does not create a second turn; it is
   stored and joins the following pile with later lines.
+- The management turn sees recent bot posts from its own topic, including
+  reviews acknowledged by Telegram. It can read earlier stored messages and
+  exact reply targets with `mimir_read_topic`. A bot post provides context
+  for the next team turn and does not create a turn by itself.
 - A reaction-only turn or silence is a valid turn and never forces a text
   message.
 - The pile's backlog cap comes from a real measurement of agy's prompt
@@ -221,3 +225,7 @@ The private admin panel can bind the existing project conversation to a forum gr
 Authorized numeric user IDs come from MIMIR_ADMIN_IDS. The initial environment destination
 is optional for --serve. An accepted topic probe saves the destination in SQLite. Each
 pile and its deliveries retain their originating route when an admin changes the destination.
+
+The optional second review pipeline indexes changed lines and checkpoints discovery and
+validation in one reviewer session. Existing reviews keep their recorded pipeline. The
+ownership-guidance experiment is evaluated separately after the general quality comparison.

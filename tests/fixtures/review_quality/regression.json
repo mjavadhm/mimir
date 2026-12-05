@@ -1,0 +1,17 @@
+{
+  "snapshot": {
+    "request": "Discount 10 percent.",
+    "files": [
+      {
+        "filename": "price.py",
+        "status": "modified",
+        "patch": "@@ -1,2 +1,2 @@\n def price(total):\n-    return total * .9\n+    return total * .1"
+      }
+    ],
+    "complete_file_list": true,
+    "ci_evidence": {
+      "available": false
+    }
+  },
+  "expected": "One finding: charges 10 rather than 90 for 100."
+}

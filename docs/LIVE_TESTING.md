@@ -106,3 +106,28 @@ Final suite: 34 offline tests passed, including import boundaries. Ruff lint and
 The full offline suite passed (47 tests), as did Ruff lint/format and strict mypy. Temporary SQLite tests exercised an unbound installation, authorized and unauthorized identities, independent admin conversations, abort, mismatched receipt, interrupted probe, restart, batching across a switch and routing an old pending send to its original topic.
 
 Live adapter acceptance used synthetic private incoming updates in an isolated database and the real Telegram Bot API for private replies, group metadata and topic receipts. The database stayed unbound after the nonexistent topic and activated after the configured topic returned the matching rich-message receipt. Reopening SQLite preserved the destination. A separate live comparison found that sendChatAction returned true even for a nonexistent thread, so it is unsuitable for validating a destination. The user-facing command was deployed on the local customer-project test service.
+
+### Review quality and repository ownership evidence — 2026-12-04
+
+48 offline tests passed. Ruff lint/format and strict mypy passed. A read-only adapter probe
+against customer-project PR 66 retrieved AGENTS.md and tests/test_architecture.py at base
+776bd6cca9. A separate local ACP session was given a synthetic mixed-responsibility change
+and a test that mocked the function under test. Two prompt attempts returned ACP -32603
+without a final review. Finding quality and false-positive rates remain unverified.
+
+### Staged review pipeline — 2026-12-04
+
+- Six synthetic snapshots with predeclared expectations cover a regression, guarded divisor, healthy change, absent patch, ownership boundary and a mocked decision. The baseline uses commit b4ea2de. On the first case, a fresh actual session started but session/prompt returned ACP -32603; model unknown. The diagnostic retry classified it as permission denied. An independent agy-cli 1.5.16 models request failed the account eligibility check with HTTP 403 and requested a fresh login. No model response, comparative quality score or live Telegram delivery was obtained.
+- Live read-only PR 66 check: compared indexed changed-line text directly with GitHub file contents at base 776bd6cca9 and head e6e77df94c. One removed and 16 added lines in native_session.py and 21 added lines in test_transaction_timeout.py matched. Re-read PR metadata confirmed the same SHAs.
+- 60 offline tests passed, including migration of a saved legacy result. Ruff lint/format and strict mypy passed. Tests cover both diff sides, renamed and unavailable files, partial hunks, validation and deduplication, checkpointed discovery, correction, cancellation, SHA reset and successful delivery to the existing outbox. The new flow is opt-in. The separate ownership experiment was not activated or scored.
+
+### Customer-project reviews and report readability — 2026-12-04
+
+- Read-only live runs with Antigravity CLI 1.5.16 completed discovery and validation for PR 75 at `af91515` and PR 74 at `1c5df25`. PR 75 had four findings about tracked local files, unrelated tests and their placement. It missed the specific failure confirmed by an independent run of the new Shadowsocks parser test. PR 74 had no confirmed finding in the available evidence. The 16 new coverage gate tests passed independently.
+- Offline readability checks assert that the report opens with the finding count or no-finding outcome, puts the effect before the evidence, and displays a hunk as changed lines. All 61 tests passed, with Ruff lint/format, strict mypy and import boundaries.
+- A new live Antigravity run on the saved GitHub snapshot for PR 75 exercised the shorter report prompt and the new format. The first validation response supplied two location fields for a finding. The single correction succeeded and the review completed with four findings. Its report body was 2,367 characters, compared with 4,052 in the earlier run. Both saved reports also rendered in the new format. Telegram delivery was not exercised, and no GitHub comment was created.
+
+### Topic history for the management session — 2026-12-05
+
+- In temporary SQLite, a review worker queued a result and a simulated Telegram receipt confirmed delivery. After reopening the database, the next team question had the result in its prompt without replying to the old message. The review did not start a management turn by itself. A rich post from another bot retained its text and speaker. Pagination, reply context and isolation across a topic switch passed. The loopback MCP endpoint registered the history tool and returned a stored Telegram message by ID. All 63 tests passed, with Ruff lint/format and strict mypy.
+- A separate Antigravity CLI 1.5.16 session started for the real MCP probe. Its first prompt returned ACP -32603 (permission) before invoking the history tool. Telegram returned a network error on the read-only settings check. The Telegram bot service stayed off.
